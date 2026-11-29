@@ -448,15 +448,24 @@ export class AdminApi {
   testSms = (to: string, message: string) => this.post<SendOutcome>('/messaging/test-sms', { to, message });
   testEmail = (to: string) => this.post<SendOutcome>('/messaging/test-email', { to });
   // Follow-ups
-  followUps = (q: { stage: FollowUpStage; intakeId?: string; inactiveDays?: string; search?: string }) =>
-    this.get<{ people: FollowUpPerson[]; total: number; channels: { sms: boolean; email: boolean } }>('/follow-ups', {
+  followUps = (q: { stage: FollowUpStage; intakeId?: string; inactiveDays?: string; search?: string; page?: number }) =>
+    this.get<{
+      people: FollowUpPerson[];
+      total: number;
+      page: number;
+      pages: number;
+      pageSize: number;
+      allIds: number[];
+      channels: { sms: boolean; email: boolean };
+    }>('/follow-ups', {
       stage: q.stage,
+      page: String(q.page ?? 1),
       intakeId: q.intakeId ?? '',
       inactiveDays: q.inactiveDays ?? '',
       search: q.search ?? '',
     });
   previewFollowUp = (body: { stage: FollowUpStage; userId: number; smsText?: string; emailSubject?: string; emailBody?: string }) =>
-    this.post<{ smsText: string; emailSubject: string; emailBody: string }>('/follow-ups/preview', body);
+    this.post<{ name: string; smsText: string; emailSubject: string; emailBody: string }>('/follow-ups/preview', body);
   sendFollowUp = (body: {
     stage: FollowUpStage;
     userIds: number[];

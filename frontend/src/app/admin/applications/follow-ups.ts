@@ -132,15 +132,15 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
         }
       </div>
 
-      <form class="a-row filters" (ngSubmit)="load()">
+      <form class="a-row filters" (ngSubmit)="applyFilters()">
         <input class="a-input" name="search" [(ngModel)]="search" placeholder="Search name, email or phone" aria-label="Search" />
         @if (stage() !== 'not_started' && intakes().length) {
-          <select class="a-select" name="intake" [(ngModel)]="intakeId" (ngModelChange)="load()" aria-label="Intake">
+          <select class="a-select" name="intake" [(ngModel)]="intakeId" (ngModelChange)="applyFilters()" aria-label="Intake">
             <option value="">All intakes</option>
             @for (i of intakes(); track i.id) {<option [value]="i.id">{{ i.name }}</option>}
           </select>
         }
-        <select class="a-select" name="inactive" [(ngModel)]="inactiveDays" (ngModelChange)="load()" aria-label="Inactive for">
+        <select class="a-select" name="inactive" [(ngModel)]="inactiveDays" (ngModelChange)="applyFilters()" aria-label="Inactive for">
           <option value="">Any last activity</option>
           <option value="2">Inactive 2+ days</option>
           <option value="7">Inactive 1+ week</option>
@@ -156,15 +156,24 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
         <li><strong>3.</strong> Click <em>Preview</em>, then <em>Send</em>.</li>
       </ol>
 
-      @if (total() > people().length) {
-        <p class="a-small a-muted">Showing the {{ people().length }} most recently active of {{ total() }}. Use the filters to narrow the list.</p>
-      }
+      <div class="a-toolbar list-head">
+        <span class="a-small a-muted">
+          @if (total()) {
+            Showing {{ firstShown() }}–{{ lastShown() }} of {{ total() }}, most recently active first.
+          }
+        </span>
+        @if (total() > people().length && allIds().length) {
+          <button type="button" class="a-btn a-btn--sm" (click)="chooseEveryone()">
+            Choose all {{ allIds().length < total() ? 'first ' + allIds().length : allIds().length }} in this list
+          </button>
+        }
+      </div>
       <section class="a-table-wrap">
         <table class="a-table">
           <thead>
             <tr>
               <th class="pick">
-                <input type="checkbox" [checked]="allChosen()" [indeterminate]="someChosen()" (change)="chooseAll($any($event.target).checked)" aria-label="Choose everyone" />
+                <input type="checkbox" [checked]="allChosen()" [indeterminate]="someChosen()" (change)="choosePage($any($event.target).checked)" aria-label="Choose everyone on this page" title="Choose everyone on this page" />
               </th>
               <th>Applicant</th>
               @if (stage() !== 'not_started') {<th>Course</th><th>Progress</th>}
@@ -209,12 +218,20 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
         </table>
       </section>
 
+      @if (pages() > 1) {
+        <nav class="a-toolbar pager" aria-label="Pages">
+          <button class="a-btn a-btn--sm" type="button" [disabled]="page() <= 1 || loading()" (click)="goToPage(page() - 1)">Previous</button>
+          <span class="a-muted">Page {{ page() }} of {{ pages() }}</span>
+          <button class="a-btn a-btn--sm" type="button" [disabled]="page() >= pages() || loading()" (click)="goToPage(page() + 1)">Next</button>
+        </nav>
+      }
+
       <!-- Compose -->
       @if (chosen().size) {
         <div class="sticky-bar" role="region" aria-label="Chosen people">
           <span><strong>{{ chosen().size }}</strong> {{ chosen().size === 1 ? 'person' : 'people' }} chosen</span>
           <span class="a-row">
-            <button type="button" class="a-btn a-btn--sm" (click)="chooseAll(false)">Clear</button>
+            <button type="button" class="a-btn a-btn--sm" (click)="clearChosen()">Clear</button>
             <button type="button" class="a-btn a-btn--primary a-btn--sm" (click)="goToCompose()">Write message ↓</button>
           </span>
         </div>
@@ -318,6 +335,8 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
     .filters .a-input { max-width: 18rem; }
     .filters .a-select { max-width: 13rem; }
     .pick { width: 2.5rem; }
+    .list-head { justify-content: space-between; margin-bottom: 0.5rem; min-height: 2rem; }
+    .pager { justify-content: center; margin-top: 0.85rem; }
     .pick input { accent-color: var(--a-primary); width: 1rem; height: 1rem; }
     tr.chosen { background: var(--a-primary-soft); }
     .nowrap { white-space: nowrap; }
@@ -354,6 +373,12 @@ export class FollowUps {
   protected readonly stage = signal<FollowUpStage>('draft');
   protected readonly people = signal<FollowUpPerson[]>([]);
   protected readonly total = signal(0);
+  protected readonly page = signal(1);
+  protected readonly pages = signal(1);
+  protected readonly pageSize = signal(50);
+  protected readonly allIds = signal<number[]>([]);
+  protected readonly firstShown = computed(() => (this.page() - 1) * this.pageSize() + 1);
+  protected readonly lastShown = computed(() => (this.page() - 1) * this.pageSize() + this.people().length);
   protected readonly chosen = signal<Set<number>>(new Set());
   protected readonly channels = signal<{ sms: boolean; email: boolean } | null>(null);
   protected readonly intakes = signal<IntakeRow[]>([]);
@@ -366,8 +391,9 @@ export class FollowUps {
   protected readonly showHistory = signal(false);
   protected readonly history = signal<MessageLogRow[]>([]);
   protected readonly templates = computed(() => TEMPLATES[this.stage()]);
-  protected readonly allChosen = computed(() => this.people().length > 0 && this.chosen().size === this.people().length);
-  protected readonly someChosen = computed(() => this.chosen().size > 0 && !this.allChosen());
+  /** The header box covers this page only; choices on other pages are kept. */
+  protected readonly allChosen = computed(() => this.people().length > 0 && this.people().every((p) => this.chosen().has(p.userId)));
+  protected readonly someChosen = computed(() => !this.allChosen() && this.people().some((p) => this.chosen().has(p.userId)));
 
   protected search = '';
   protected intakeId = '';
@@ -385,7 +411,17 @@ export class FollowUps {
     void this.load();
   }
 
-  protected async load() {
+  protected applyFilters() {
+    this.chosen.set(new Set());
+    this.confirming.set(false);
+    void this.load(1);
+  }
+
+  protected goToPage(n: number) {
+    void this.load(n).then(() => document.querySelector('.tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  protected async load(page = this.page()) {
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -394,13 +430,15 @@ export class FollowUps {
         intakeId: this.stage() === 'not_started' ? '' : this.intakeId,
         inactiveDays: this.inactiveDays,
         search: this.search.trim(),
+        page,
       });
       this.people.set(r.people);
       this.total.set(r.total);
+      this.page.set(r.page);
+      this.pages.set(r.pages);
+      this.pageSize.set(r.pageSize);
+      this.allIds.set(r.allIds);
       this.channels.set(r.channels);
-      // Keep only choices that are still in the list.
-      const ids = new Set(r.people.map((p) => p.userId));
-      this.chosen.set(new Set([...this.chosen()].filter((id) => ids.has(id))));
       if (!r.channels.sms) this.useSms = false;
       if (!r.channels.email) this.useEmail = false;
       if (!r.channels.sms && !r.channels.email) this.useSms = this.useEmail = true;
@@ -419,7 +457,7 @@ export class FollowUps {
     this.result.set(null);
     this.confirming.set(false);
     this.useTemplate(TEMPLATES[s][0]);
-    void this.load();
+    void this.load(1);
   }
 
   protected toggle(id: number) {
@@ -430,9 +468,27 @@ export class FollowUps {
     this.confirming.set(false);
   }
 
-  protected chooseAll(on: boolean) {
-    this.chosen.set(on ? new Set(this.people().slice(0, 300).map((p) => p.userId)) : new Set());
-    if (on && this.people().length > 300) this.error.set('At most 300 people at a time: the first 300 are chosen.');
+  /** Ticks or unticks everyone on this page. */
+  protected choosePage(on: boolean) {
+    const next = new Set(this.chosen());
+    for (const p of this.people()) {
+      if (!on) next.delete(p.userId);
+      else if (next.size < 300) next.add(p.userId);
+    }
+    if (on && this.people().some((p) => !next.has(p.userId))) this.error.set('At most 300 people at a time.');
+    this.chosen.set(next);
+    this.confirming.set(false);
+  }
+
+  /** Everyone in the list on every page (up to 300). */
+  protected chooseEveryone() {
+    this.chosen.set(new Set(this.allIds()));
+    if (this.total() > this.allIds().length) this.error.set(`At most 300 people at a time: the ${this.allIds().length} most recently active are chosen.`);
+    this.confirming.set(false);
+  }
+
+  protected clearChosen() {
+    this.chosen.set(new Set());
     this.confirming.set(false);
   }
 
@@ -453,18 +509,18 @@ export class FollowUps {
   }
 
   protected async showPreview() {
-    const first = this.people().find((p) => this.chosen().has(p.userId));
+    const first = this.people().find((p) => this.chosen().has(p.userId))?.userId ?? [...this.chosen()][0];
     if (!first) return;
     this.error.set(null);
     try {
       const pv = await this.api.previewFollowUp({
         stage: this.stage(),
-        userId: first.userId,
+        userId: first,
         smsText: this.smsText,
         emailSubject: this.emailSubject,
         emailBody: this.emailBody,
       });
-      this.preview.set({ name: first.fullName, ...pv });
+      this.preview.set(pv);
     } catch (err) {
       this.error.set(errorMessage(err));
     }

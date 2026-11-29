@@ -238,7 +238,7 @@ export class FollowUpsService {
     const institution = await this.institutionName();
     const link = `${(process.env.FRONTEND_ORIGIN || 'http://localhost:4300').replace(/\/$/, '')}/apply`;
     const fill = (t?: string) => (t ? personalise(t, p, institution, link) : '');
-    return { smsText: fill(texts.smsText), emailSubject: fill(texts.emailSubject), emailBody: fill(texts.emailBody) };
+    return { name: p.fullName, smsText: fill(texts.smsText), emailSubject: fill(texts.emailSubject), emailBody: fill(texts.emailBody) };
   }
 
   private async institutionName() {

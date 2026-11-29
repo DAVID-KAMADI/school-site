@@ -21,6 +21,7 @@ import { type FollowUpStage, FollowUpsService } from './follow-ups.service.js';
 import { MessagingService } from './messaging.service.js';
 
 const STAGES = ['draft', 'info_requested', 'not_started'] as const;
+const FOLLOW_UP_PAGE_SIZE = 50;
 
 class SmsSettingsDto {
   @IsString() @MaxLength(100) username: string;
@@ -135,6 +136,7 @@ export class FollowUpsController {
     @Query('intakeId') intakeId?: string,
     @Query('inactiveDays') inactiveDays?: string,
     @Query('search') search?: string,
+    @Query('page') pageParam?: string,
   ) {
     const s = (STAGES as readonly string[]).includes(stage) ? (stage as FollowUpStage) : 'draft';
     const [people, settings] = await Promise.all([
@@ -146,8 +148,19 @@ export class FollowUpsController {
       }),
       this.messaging.view(),
     ]);
-    // The page shows the 500 most recently active; filters narrow it down.
-    return { people: people.slice(0, 500), total: people.length, channels: { sms: settings.sms.ready, email: settings.email.ready } };
+    // 50 per page, most recently active first.
+    const pages = Math.max(1, Math.ceil(people.length / FOLLOW_UP_PAGE_SIZE));
+    const page = Math.min(Math.max(1, Math.floor(Number(pageParam)) || 1), pages);
+    return {
+      people: people.slice((page - 1) * FOLLOW_UP_PAGE_SIZE, page * FOLLOW_UP_PAGE_SIZE),
+      total: people.length,
+      page,
+      pages,
+      pageSize: FOLLOW_UP_PAGE_SIZE,
+      // For "choose everyone in this list": at most 300 can be sent to at once.
+      allIds: people.slice(0, 300).map((p) => p.userId),
+      channels: { sms: settings.sms.ready, email: settings.email.ready },
+    };
   }
 
   @Post('preview')
