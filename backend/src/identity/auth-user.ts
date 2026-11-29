@@ -10,6 +10,8 @@ export interface AuthUser {
   /** Permissions limited to one page and its children (e.g. the Library editor). */
   scopedPermissions: { permission: string; pageId: number }[];
   twoFactorEnabled: boolean;
+  /** Their own profile picture, or null to show initials. */
+  avatarUrl?: string | null;
 }
 
 export interface RequestAuth {
@@ -50,3 +52,7 @@ export function canAnywhere(user: AuthUser, permission: string): boolean {
     user.scopedPermissions.some((p) => p.permission === permission)
   );
 }
+
+/** The URL a signed-in user's own picture is served from (the time makes browsers fetch a new one). */
+export const ownAvatarUrl = (updatedAt: Date | null) =>
+  updatedAt ? `/api/v1/account/avatar?v=${updatedAt.getTime()}` : null;

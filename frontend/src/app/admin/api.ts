@@ -416,6 +416,16 @@ export class AdminApi {
     this.get<{ items: ApplicantRow[]; total: number; page: number; pageSize: number }>('/applicants', { search: q.search ?? '', page: q.page ?? 1 });
   setApplicantStatus = (id: number, status: 'active' | 'disabled') => this.patch(`/applicants/${id}/status`, { status });
   resetApplicantPassword = (id: number) => this.post<{ temporaryPassword: string }>(`/applicants/${id}/reset-password`);
+  applicant = (id: number) => this.get<ApplicantDetail>(`/applicants/${id}`);
+  editApplicant = (id: number, changes: { fullName?: string; email?: string; phone?: string }) => this.patch<ApplicantDetail>(`/applicants/${id}`, changes);
+  editApplicantSection = (id: number, key: 'personal' | 'nextOfKin', data: Record<string, unknown>) =>
+    this.put<ApplicantDetail>(`/applicants/${id}/sections/${key}`, { data });
+  uploadApplicantAvatar = (id: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return this.post<{ avatarUrl: string | null }>(`/applicants/${id}/avatar`, form);
+  };
+  removeApplicantAvatar = (id: number) => this.delete<{ avatarUrl: null }>(`/applicants/${id}/avatar`);
 
   // Staff portal access keys
   portalKeys = () => this.get<PortalKey[]>('/portal-access-keys');
@@ -516,7 +526,9 @@ export interface FollowUpPerson {
   programme: string | null;
   intake: string | null;
   intakeClosesAt: string | null;
-  progress: { done: number; total: number; missing: string[] } | null;
+  progress: { done: number; total: number; missing: string[]; missingDocuments: string[] } | null;
+  /** Information requested: what staff asked for. */
+  request: string | null;
   lastActivityAt: string;
   lastFollowUpAt: string | null;
   followUps: number;
@@ -634,4 +646,28 @@ export interface ApplicantRow {
   lastLoginAt: string | null;
   createdAt: string;
   application: { id: number; applicationNumber: string | null; status: string; programme: string | null } | null;
+  avatarUrl: string | null;
+}
+
+export interface ApplicantDetail {
+  account: {
+    id: number;
+    fullName: string;
+    email: string;
+    phone: string | null;
+    status: 'pending' | 'active' | 'disabled';
+    avatarUrl: string | null;
+    createdAt: string;
+    lastLoginAt: string | null;
+    lockedUntil: string | null;
+  };
+  application: {
+    id: number;
+    applicationNumber: string | null;
+    status: string;
+    submitted: boolean;
+    personal: Record<string, unknown>;
+    nextOfKin: Record<string, unknown>;
+  } | null;
+  choices: { countries: string[]; counties: string[] };
 }

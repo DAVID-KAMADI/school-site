@@ -85,6 +85,27 @@ const DECISIONS = new Set([
   ApplicationStatus.Rejected,
 ]);
 
+/** Plain names for the history note when staff correct a field. */
+const STAFF_FIELD_LABELS: Record<string, string> = {
+  firstName: 'first name',
+  middleName: 'middle name',
+  lastName: 'last name',
+  dateOfBirth: 'date of birth',
+  gender: 'gender',
+  nationality: 'nationality',
+  idType: 'ID type',
+  idNumber: 'ID number',
+  phone: 'phone',
+  country: 'country',
+  county: 'county',
+  region: 'region',
+  address: 'address',
+  disability: 'disability',
+  name: 'name',
+  relationship: 'relationship',
+  email: 'email',
+};
+
 const SECTION_COLUMNS: Record<
   Exclude<SectionKey, 'programme'>,
   'personal' | 'nextOfKin' | 'education' | 'funding'
@@ -898,6 +919,78 @@ export class ApplicationsService {
         .join(','),
     );
     return [header.join(','), ...lines].join('\r\n');
+  }
+
+  /** Staff (Admissions → Applicants): the applicant's latest application, personal details and next of kin. */
+  async staffApplicantSections(userId: number) {
+    const app = await this.latest(userId);
+    if (!app) return null;
+    return {
+      id: app.id,
+      applicationNumber: app.applicationNumber,
+      status: app.status,
+      submitted: app.status !== ApplicationStatus.Draft,
+      personal: (app.personal ?? {}) as Record<string, unknown>,
+      nextOfKin: (app.nextOfKin ?? {}) as Record<string, unknown>,
+    };
+  }
+
+  /**
+   * Staff correcting an applicant's personal details or next of kin (e.g. a misspelt name or ID number).
+   * Submitted applications must stay complete; every change is noted in the history and the audit log.
+   */
+  async staffSaveSection(
+    userId: number,
+    key: 'personal' | 'nextOfKin',
+    data: unknown,
+    actorId: number,
+    ip: string | null,
+  ) {
+    const app = await this.latest(userId);
+    if (!app) throw new NotFoundException('This applicant has not started an application.');
+    const result = validateSection(
+      key,
+      data,
+      app.status === ApplicationStatus.Draft ? 'draft' : 'complete',
+      { minimumAge: await this.minimumAge() },
+    );
+    if (!result.ok)
+      throw new UnprocessableEntityException({
+        message: 'Please check the highlighted answers.',
+        code: 'INVALID_SECTION',
+        issues: result.issues,
+      });
+    const before = ((key === 'personal' ? app.personal : app.nextOfKin) ?? {}) as Record<string, unknown>;
+    const after = result.data;
+    const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+      (k) => JSON.stringify(before[k] ?? '') !== JSON.stringify(after[k] ?? ''),
+    );
+    if (!changed.length) return this.staffApplicantSections(userId);
+
+    const changes: Partial<Application> = { [SECTION_COLUMNS[key]]: after };
+    if (key === 'personal') {
+      changes.fullName =
+        [after['firstName'], after['middleName'], after['lastName']].filter(Boolean).join(' ').slice(0, 200) || null;
+      changes.phone = (after['phone'] as string) ?? null;
+    }
+    await this.apps.update(app.id, changes as never);
+    const labels = changed.map((k) => STAFF_FIELD_LABELS[k] ?? k);
+    await this.addEvent(
+      app.id,
+      actorId,
+      'staff_edit',
+      `${key === 'personal' ? 'Personal details' : 'Next of kin'} corrected by staff: ${labels.join(', ')}.`,
+      false,
+    );
+    await this.audit.record({
+      action: 'application.staff_edit',
+      userId: actorId,
+      entityType: 'application',
+      entityId: app.id,
+      details: { section: key, fields: changed },
+      ipAddress: ip,
+    });
+    return this.staffApplicantSections(userId);
   }
 
   async staffView(id: number) {

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { ApplicationsService } from '../admissions/applications.service.js';
 import { ApplicationEvent } from '../admissions/entities/application-event.entity.js';
 import { DocumentType } from '../admissions/entities/document-type.entity.js';
@@ -27,8 +27,14 @@ export interface FollowUpPerson {
   programme: string | null;
   intake: string | null;
   intakeClosesAt: Date | null;
-  /** Sections done out of all of them (programme, personal details…, documents); null without an application. */
-  progress: { done: number; total: number; missing: string[] } | null;
+  /**
+   * Sections done out of all of them (programme, personal details…, documents); null without an application.
+   * missing: unfinished sections other than documents; missingDocuments: required documents not uploaded
+   * (or rejected and not replaced).
+   */
+  progress: { done: number; total: number; missing: string[]; missingDocuments: string[] } | null;
+  /** Information requested: what staff asked the applicant for (their latest request message). */
+  request: string | null;
   lastActivityAt: Date;
   lastFollowUpAt: Date | null;
   followUps: number;
@@ -103,6 +109,7 @@ export class FollowUpsService {
       take: 1000,
     });
     const types = await this.docTypes.find({ where: { isActive: true } });
+    const requests = stage === 'info_requested' ? await this.latestRequests(rows.map((a) => a.id)) : new Map<number, string>();
     const out: FollowUpPerson[] = [];
     for (const a of rows) {
       const c = await this.apps.completion(a, types);
@@ -119,13 +126,28 @@ export class FollowUpsService {
         progress: {
           done: entries.filter(([, ok]) => ok).length,
           total: entries.length,
-          missing: entries.filter(([, ok]) => !ok).map(([k]) => SECTION_NAMES[k] ?? k),
+          missing: entries.filter(([k, ok]) => !ok && k !== 'documents').map(([k]) => SECTION_NAMES[k] ?? k),
+          missingDocuments: c.missingDocuments.map((d) => d.name),
         },
+        request: requests.get(a.id) ?? null,
         lastActivityAt: a.updatedAt,
         lastFollowUpAt: null,
         followUps: 0,
       });
     }
+    return out;
+  }
+
+  /** The message staff wrote when they last asked each application for more information. */
+  private async latestRequests(applicationIds: number[]): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    if (!applicationIds.length) return out;
+    const rows = await this.events.find({
+      where: { application: { id: In(applicationIds) }, type: 'status', toStatus: 'info_requested' },
+      relations: { application: true },
+      order: { createdAt: 'DESC' },
+    });
+    for (const e of rows) if (e.message && !out.has(e.application.id)) out.set(e.application.id, e.message.trim());
     return out;
   }
 
@@ -149,6 +171,7 @@ export class FollowUpsService {
       intake: null,
       intakeClosesAt: null,
       progress: null,
+      request: null,
       lastActivityAt: u.lastLoginAt ?? u.createdAt,
       lastFollowUpAt: null,
       followUps: 0,
@@ -157,7 +180,8 @@ export class FollowUpsService {
 
   /**
    * Sends the follow-up to each chosen person, by SMS and/or email, filling in their own details.
-   * Placeholders: {first_name} {full_name} {programme} {intake} {deadline} {missing} {link} {institution}.
+   * Placeholders: {first_name} {full_name} {programme} {intake} {deadline} {missing} {missing_list} {request}
+   * {link} {institution}.
    */
   async send(
     input: {
@@ -258,9 +282,32 @@ function personalise(text: string, p: FollowUpPerson, institution: string, link:
     programme: p.programme ?? 'your chosen course',
     intake: p.intake ?? 'the next intake',
     deadline,
-    missing: p.progress?.missing.length ? p.progress.missing.join(', ') : 'a few details',
+    missing: missingShort(p),
+    missing_list: missingList(p),
+    request: p.request ?? 'the information we asked for',
     link,
     institution,
   };
   return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
+}
+
+const joinWords = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+/** One line, for SMS: "next of kin, education and documents (KCSE certificate, ID copy)". */
+function missingShort(p: FollowUpPerson): string {
+  const parts = [...(p.progress?.missing ?? [])];
+  const docs = p.progress?.missingDocuments ?? [];
+  if (docs.length) parts.push(docs.length > 3 ? `${docs.length} documents` : `documents (${docs.join(', ')})`);
+  if (!parts.length) return p.request ? 'the information we asked for' : 'a few details';
+  return joinWords(parts);
+}
+
+/** One item per line, for email. */
+function missingList(p: FollowUpPerson): string {
+  const lines: string[] = [];
+  if (p.request) lines.push(`- What we asked for: ${p.request}`);
+  for (const m of p.progress?.missing ?? []) lines.push(`- Complete your ${m}`);
+  for (const d of p.progress?.missingDocuments ?? []) lines.push(`- Upload: ${d}`);
+  return lines.length ? lines.join('\n') : '- A few remaining details';
 }

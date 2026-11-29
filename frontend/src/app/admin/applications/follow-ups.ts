@@ -24,23 +24,23 @@ const TEMPLATES: Record<FollowUpStage, Template[]> = {
       sms: 'Hi {first_name}, your application for {programme} at {institution} is not finished yet. Still to do: {missing}. Continue here: {link}',
       subject: 'Your application for {programme} is waiting for you',
       body:
-        'Dear {first_name},\n\nThank you for starting your application for {programme} ({intake}) at {institution}.\n\nIt has not been submitted yet. Still to complete: {missing}.\n\nYou can continue where you left off here: {link}\n\nIf you need any help, simply reply to this email.\n\nKind regards,\nAdmissions Office',
+        'Dear {first_name},\n\nThank you for starting your application for {programme} ({intake}) at {institution}.\n\nIt has not been submitted yet. Still to do:\n{missing_list}\n\nYou can continue where you left off here: {link}\n\nIf you need any help, simply reply to this email.\n\nKind regards,\nAdmissions Office',
     },
     {
       label: 'Deadline approaching',
       sms: 'Hi {first_name}, applications for {intake} close on {deadline}. Please complete your {programme} application: {link}',
       subject: 'Applications close on {deadline}',
       body:
-        'Dear {first_name},\n\nThis is a reminder that applications for the {intake} intake close on {deadline}.\n\nYour application for {programme} is still incomplete. Still to complete: {missing}.\n\nFinish it here: {link}\n\nKind regards,\nAdmissions Office',
+        'Dear {first_name},\n\nThis is a reminder that applications for the {intake} intake close on {deadline}.\n\nYour application for {programme} is still incomplete. Still to do:\n{missing_list}\n\nFinish it here: {link}\n\nKind regards,\nAdmissions Office',
     },
   ],
   info_requested: [
     {
       label: 'Information still needed',
-      sms: 'Hi {first_name}, we still need some information to process your {programme} application. Please sign in: {link}',
+      sms: 'Hi {first_name}, we still need {missing} for your {programme} application. Please sign in: {link}',
       subject: 'We need a little more information for your application',
       body:
-        'Dear {first_name},\n\nWe asked for some more information about your application for {programme}, and have not received it yet.\n\nPlease sign in and see what is needed: {link}\n\nWe cannot complete the review of your application until we have it.\n\nKind regards,\nAdmissions Office',
+        'Dear {first_name},\n\nWe asked for some more information about your application for {programme}, and have not received it yet.\n\nStill needed:\n{missing_list}\n\nPlease sign in to send it: {link}\n\nWe cannot complete the review of your application until we have it.\n\nKind regards,\nAdmissions Office',
     },
   ],
   not_started: [
@@ -176,7 +176,7 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
                 <input type="checkbox" [checked]="allChosen()" [indeterminate]="someChosen()" (change)="choosePage($any($event.target).checked)" aria-label="Choose everyone on this page" title="Choose everyone on this page" />
               </th>
               <th>Applicant</th>
-              @if (stage() !== 'not_started') {<th>Course</th><th>Progress</th>}
+              @if (stage() !== 'not_started') {<th>Course</th><th>Progress</th><th>Still to do</th>}
               <th>Last active</th>
               <th>Last followed up</th>
             </tr>
@@ -186,7 +186,8 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
               <tr [class.chosen]="chosen().has(p.userId)">
                 <td class="pick"><input type="checkbox" [checked]="chosen().has(p.userId)" (change)="toggle(p.userId)" [attr.aria-label]="'Choose ' + p.fullName" /></td>
                 <td>
-                  @if (p.applicationId) {
+                  <!-- Drafts are not open to staff until submitted, so only submitted ones link. -->
+                  @if (p.applicationId && stage() !== 'draft') {
                     <a [routerLink]="['/admin/applications', p.applicationId]">{{ p.fullName }}</a>
                   } @else {
                     {{ p.fullName }}
@@ -198,7 +199,22 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
                   <td>
                     @if (p.progress; as pr) {
                       <div class="bar" [attr.aria-label]="pr.done + ' of ' + pr.total + ' sections done'"><span [style.width.%]="(pr.done / pr.total) * 100"></span></div>
-                      <div class="a-small a-muted">{{ pr.done }}/{{ pr.total }}{{ pr.missing.length ? ' · missing ' + pr.missing.join(', ') : '' }}</div>
+                      <div class="a-small a-muted">{{ pr.done }}/{{ pr.total }} sections</div>
+                    }
+                  </td>
+                  <td class="todo">
+                    @if (p.request) {
+                      <div class="request"><span class="a-small a-muted">We asked for:</span> {{ p.request.length > 140 ? p.request.slice(0, 140) + '…' : p.request }}</div>
+                    }
+                    @if (p.progress; as pr) {
+                      @if (pr.missing.length || pr.missingDocuments.length) {
+                        <div class="chips">
+                          @for (m of pr.missing; track m) {<span class="chip">{{ m }}</span>}
+                          @for (d of pr.missingDocuments; track d) {<span class="chip chip--doc" title="Document not uploaded">📄 {{ d }}</span>}
+                        </div>
+                      } @else if (!p.request) {
+                        <span class="a-small a-muted">Everything filled in: just needs to submit</span>
+                      }
                     }
                   </td>
                 }
@@ -212,7 +228,7 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
                 </td>
               </tr>
             } @empty {
-              <tr><td [attr.colspan]="stage() === 'not_started' ? 4 : 6" class="a-empty">{{ loading() ? 'Loading…' : 'Nobody here. Everyone in this group has moved on.' }}</td></tr>
+              <tr><td [attr.colspan]="stage() === 'not_started' ? 4 : 7" class="a-empty">{{ loading() ? 'Loading…' : 'Nobody here. Everyone in this group has moved on.' }}</td></tr>
             }
           </tbody>
         </table>
@@ -340,6 +356,11 @@ const STAGES: { key: FollowUpStage; label: string; help: string }[] = [
     .pick input { accent-color: var(--a-primary); width: 1rem; height: 1rem; }
     tr.chosen { background: var(--a-primary-soft); }
     .nowrap { white-space: nowrap; }
+    .todo { min-width: 14rem; max-width: 24rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+    .chip { font-size: 0.78rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: #fff4e5; color: #8a4b00; border: 1px solid #f5d3a3; }
+    .chip--doc { background: #eef3ff; color: #2b4a9b; border-color: #c9d6f7; }
+    .request { font-size: 0.85rem; margin-bottom: 0.25rem; }
     .bar { width: 7rem; height: 0.4rem; border-radius: 999px; background: var(--a-line); overflow: hidden; }
     .bar span { display: block; height: 100%; background: var(--a-primary); }
     .bad { background: var(--a-danger-soft, #fde8e8); color: var(--a-danger, #b42318); }
@@ -368,7 +389,7 @@ export class FollowUps {
   protected readonly isSuperAdmin = !!inject(AuthStore).user()?.roles.includes('super_admin');
   protected readonly stages = STAGES;
   protected readonly parts = smsParts;
-  protected readonly placeholders = ['first_name', 'full_name', 'programme', 'intake', 'deadline', 'missing', 'link', 'institution'].map((k) => `{${k}}`);
+  protected readonly placeholders = ['first_name', 'full_name', 'programme', 'intake', 'deadline', 'missing', 'missing_list', 'request', 'link', 'institution'].map((k) => `{${k}}`);
 
   protected readonly stage = signal<FollowUpStage>('draft');
   protected readonly people = signal<FollowUpPerson[]>([]);

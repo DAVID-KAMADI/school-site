@@ -10,7 +10,7 @@ export interface SitemapEntry {
 }
 
 /** Areas search engines should not crawl: the staff portal, applicant accounts, previews and the API. */
-export const ROBOTS_DISALLOW = ['/admin', '/apply/application', '/apply/reset-password', '/preview/', '/api/'];
+export const ROBOTS_DISALLOW = ['/admin', '/apply/application', '/apply/reset-password', '/apply/profile', '/preview/', '/api/'];
 
 /** The site's public address without a trailing slash, e.g. "https://www.rcti.ac.ke". */
 export function siteBaseUrl(configured: string | undefined, protocol: string, host: string | undefined): string {

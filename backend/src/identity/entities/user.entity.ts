@@ -78,6 +78,14 @@ export class User {
   @Column({ type: 'varchar', length: 20, nullable: true })
   termsVersion: string | null;
 
+  /** Profile picture in private storage (avatars/…webp); null shows initials. */
+  @Column({ type: 'varchar', length: 120, nullable: true, select: false })
+  avatarKey: string | null;
+
+  /** When the picture last changed: part of its URL, so browsers fetch the new one. */
+  @Column({ type: 'datetime', nullable: true })
+  avatarUpdatedAt: Date | null;
+
   @OneToMany(() => UserRole, (userRole) => userRole.user)
   roles: Relation<UserRole[]>;
 

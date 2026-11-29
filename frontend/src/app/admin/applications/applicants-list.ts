@@ -8,6 +8,7 @@ import { STATUS_LABELS } from '../../core/admissions';
 import { AuthStore } from '../../core/auth';
 import { AdminApi, type ApplicantRow } from '../api';
 import { toastChannel } from '../toast';
+import { Avatar } from '../../core/avatar';
 
 /**
  * Admissions → Applicants: the accounts people create to apply, kept apart from staff users.
@@ -15,7 +16,7 @@ import { toastChannel } from '../toast';
  */
 @Component({
   selector: 'app-applicants-list',
-  imports: [FormsModule, DatePipe, RouterLink],
+  imports: [FormsModule, DatePipe, RouterLink, Avatar],
   template: `
     <div class="head">
       <h1>Applicants</h1>
@@ -43,10 +44,15 @@ import { toastChannel } from '../toast';
           @for (a of rows(); track a.id) {
             <tr [class.off]="a.status !== 'active'">
               <td>
-                <strong>{{ a.fullName }}</strong>
-                <div class="a-small a-muted">{{ a.email }}@if (a.phone) { · {{ a.phone }} }</div>
-                @if (a.status !== 'active') {<span class="a-badge">Disabled</span>}
-                @if (a.lockedUntil && isFuture(a.lockedUntil)) {<span class="a-badge a-badge--review">Locked</span>}
+                <div class="who">
+                  <app-avatar [name]="a.fullName" [url]="a.avatarUrl" size="2.4rem" />
+                  <div>
+                    <a class="name" [routerLink]="['/admin/applicants', a.id]">{{ a.fullName }}</a>
+                    <div class="a-small a-muted">{{ a.email }}@if (a.phone) { · {{ a.phone }} }</div>
+                    @if (a.status !== 'active') {<span class="a-badge">Disabled</span>}
+                    @if (a.lockedUntil && isFuture(a.lockedUntil)) {<span class="a-badge a-badge--review">Locked</span>}
+                  </div>
+                </div>
               </td>
               <td>
                 @if (a.application; as app) {
@@ -64,6 +70,7 @@ import { toastChannel } from '../toast';
               <td class="a-small">{{ a.createdAt | date: 'd MMM y' }}</td>
               <td class="a-small">{{ a.lastLoginAt ? (a.lastLoginAt | date: 'd MMM y, HH:mm') : 'Never' }}</td>
               <td class="actions">
+                <a class="a-btn a-btn--sm a-btn--primary" [routerLink]="['/admin/applicants', a.id]">View &amp; edit</a>
                 <button class="a-btn a-btn--sm" type="button" (click)="resetPassword(a)">Reset password</button>
                 @if (a.status === 'active') {
                   <button class="a-btn a-btn--sm a-btn--danger" type="button" (click)="setStatus(a, 'disabled')">Disable</button>
@@ -94,6 +101,9 @@ import { toastChannel } from '../toast';
     .actions { text-align: right; white-space: nowrap; }
     .actions .a-btn + .a-btn { margin-left: 0.35rem; }
     .off td { opacity: 0.65; }
+    .who { display: flex; gap: 0.75rem; align-items: center; }
+    .who .name { font-weight: 700; color: inherit; text-decoration: none; }
+    .who .name:hover { color: var(--a-primary); text-decoration: underline; }
     .pager { justify-content: center; margin-top: 1rem; }
     .pw { font-size: 1.05rem; background: #fff; padding: 0.1rem 0.4rem; border-radius: 4px; }
   `,

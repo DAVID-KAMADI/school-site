@@ -8,7 +8,13 @@
       }
     </div>
     <div class="portal-user">
-      <span>{{ auth.user()?.fullName }}</span>
+      <a class="portal-user__me" routerLink="/apply/profile" title="My profile: details, picture and password">
+        <app-avatar [name]="auth.user()?.fullName ?? ''" [url]="auth.user()?.avatarUrl" size="2.6rem" />
+        <span class="portal-user__text">
+          <strong>{{ auth.user()?.fullName }}</strong>
+          <small>My profile</small>
+        </span>
+      </a>
       <button type="button" class="btn btn--ghost-light" (click)="signOut()">Sign out</button>
     </div>
   </div>

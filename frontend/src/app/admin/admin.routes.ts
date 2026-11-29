@@ -17,6 +17,7 @@ import { FollowUps } from './applications/follow-ups';
 import { AuthStore } from '../core/auth';
 import { Account } from './account';
 import { ApplicantsList } from './applications/applicants-list';
+import { ApplicantDetail } from './applications/applicant-detail';
 import { AdmissionsSetup } from './applications/admissions-setup';
 import { ApplicationDetail } from './applications/application-detail';
 import { ApplicationsList } from './applications/applications-list';
@@ -103,6 +104,7 @@ export const adminRoutes: Routes = [
           { path: 'applications', component: ApplicationsList, ...only('applications.view') },
           { path: 'applications/:id', component: ApplicationDetail, ...only('applications.view') },
           { path: 'applicants', component: ApplicantsList, ...only('applicants.manage') },
+          { path: 'applicants/:id', component: ApplicantDetail, ...only('applicants.manage') },
           { path: 'follow-ups', component: FollowUps, ...only('applicants.manage') },
           { path: 'admissions-setup', component: AdmissionsSetup, ...only(...ADMISSIONS_SETUP_PERMISSIONS) },
           { path: 'timetable', component: TimetableHome, ...only('timetable.manage') },

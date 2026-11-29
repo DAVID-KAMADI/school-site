@@ -81,6 +81,8 @@ export interface AuthUser {
   permissions: string[];
   scopedPermissions: { permission: string; pageId: number }[];
   twoFactorEnabled: boolean;
+  /** Their profile picture, or null to show initials. */
+  avatarUrl?: string | null;
 }
 
 export interface MeResponse {

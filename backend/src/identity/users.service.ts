@@ -1,3 +1,4 @@
+import { ownAvatarUrl } from './auth-user.js';
 import {
   BadRequestException,
   ConflictException,
@@ -117,6 +118,7 @@ export class UsersService {
         (p) => !permissions.has(p.permission),
       ),
       twoFactorEnabled: user.twoFactorEnabledAt !== null,
+      avatarUrl: ownAvatarUrl(user.avatarUpdatedAt),
     };
   }
 

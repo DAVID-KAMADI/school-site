@@ -6,6 +6,7 @@ import { ADMISSIONS_SETUP_PERMISSIONS, AuthStore, CONTENT_PERMISSIONS } from '..
 import { SiteStore } from '../core/site';
 import { Toaster } from './toast';
 import { Icon, type IconName } from './icon';
+import { Avatar } from '../core/avatar';
 
 interface NavItem {
   label: string;
@@ -82,7 +83,7 @@ const roleLabel = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).re
 /** Admin shell: grouped navigation filtered by the user's permissions, and the top bar. */
 @Component({
   selector: 'app-admin-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Toaster],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Toaster, Avatar],
   template: `
     <div class="shell">
       <aside class="side" [class.side--open]="navOpen()" id="admin-nav">
@@ -127,7 +128,7 @@ const roleLabel = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).re
           </button>
           <div class="top__spacer"></div>
           <a routerLink="/admin/account" class="me" title="My account">
-            <span class="me__avatar" aria-hidden="true">{{ initials(auth.user()?.fullName ?? '') }}</span>
+            <app-avatar class="me__avatar" [name]="auth.user()?.fullName ?? ''" [url]="auth.user()?.avatarUrl" size="2.1rem" />
             <span class="me__text">
               <strong>{{ auth.user()?.fullName }}</strong>
               <small>{{ role() }}</small>
@@ -183,7 +184,7 @@ const roleLabel = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).re
     .menu-btn { display: none; }
     .me { display: flex; align-items: center; gap: 0.6rem; padding: 0.25rem 0.75rem 0.25rem 0.3rem; border-radius: 999px; text-decoration: none; color: var(--a-text); transition: background-color 0.15s ease; }
     .me:hover { background: #eef2f8; }
-    .me__avatar { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: linear-gradient(135deg, var(--a-primary), var(--a-navy)); color: #fff; font-weight: 700; font-size: 0.8rem; }
+    .me__avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--a-line); }
     .me__text { display: grid; line-height: 1.2; }
     .me__text strong { font-size: 0.88rem; }
     .me__text small { color: var(--a-muted); font-size: 0.75rem; }
@@ -237,11 +238,6 @@ export class AdminLayout {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.navOpen.set(false));
-  }
-
-  protected initials(name: string): string {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || 'A';
   }
 
   async logout() {
