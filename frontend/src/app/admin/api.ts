@@ -325,6 +325,24 @@ export class AdminApi {
   unpublishBlogPost = (id: number) => this.post<BlogPost>(`/blog/${id}/unpublish`);
   deleteBlogPost = (id: number) => this.delete(`/blog/${id}`);
 
+  // Newsletter
+  newsletters = () => this.get<{ items: NewsletterSummary[]; subscribers: SubscriberCounts; emailReady: boolean }>('/newsletters');
+  newsletter = (id: number) => this.get<NewsletterDetail>(`/newsletters/${id}`);
+  newsletterSources = () => this.get<{ id: number; title: string; publishedAt: string }[]>('/newsletters/sources');
+  createNewsletter = (body: { subject: string; postIds: number[] }) => this.post<NewsletterDetail>('/newsletters', body);
+  saveNewsletter = (id: number, body: { subject: string; preheader: string; content: string; coverImageId: number | null }) =>
+    this.put<NewsletterDetail>(`/newsletters/${id}`, body);
+  copyNewsletter = (id: number) => this.post<NewsletterDetail>(`/newsletters/${id}/copy`);
+  deleteNewsletter = (id: number) => this.delete(`/newsletters/${id}`);
+  previewNewsletter = (id: number) => this.get<{ html: string }>(`/newsletters/${id}/preview`);
+  testNewsletter = (id: number, to: string) => this.post<{ ok: boolean; recipient: string; error: string | null }>(`/newsletters/${id}/test`, { to });
+  sendNewsletter = (id: number) => this.post<NewsletterDetail>(`/newsletters/${id}/send`);
+  pauseNewsletter = (id: number) => this.post<NewsletterDetail>(`/newsletters/${id}/pause`);
+  resumeNewsletter = (id: number) => this.post<NewsletterDetail>(`/newsletters/${id}/resume`);
+  newsletterSubscribers = (q: { status: SubscriberStatus; search: string; page: number }) =>
+    this.get<{ items: SubscriberRow[]; total: number; page: number; pages: number; counts: SubscriberCounts }>('/newsletters/subscribers', q);
+  deleteNewsletterSubscriber = (id: number) => this.delete(`/newsletters/subscribers/${id}`);
+
   // Media
   media = (q: { search?: string; folder?: string; kind?: string; page?: number }) =>
     this.get<{ items: MediaView[]; total: number; page: number; pageSize: number }>(
@@ -547,11 +565,57 @@ export interface FollowUpSummary {
   }[];
 }
 
+export type NewsletterStatus = 'draft' | 'sending' | 'paused' | 'sent';
+export type SubscriberStatus = 'subscribed' | 'pending' | 'unsubscribed';
+export type SubscriberCounts = Record<SubscriberStatus, number>;
+
+export interface NewsletterProgress {
+  total: number;
+  pending: number;
+  sending: number;
+  sent: number;
+  failed: number;
+  /** Unsubscribed or removed after sending started. */
+  skipped: number;
+}
+
+export interface NewsletterSummary {
+  id: number;
+  subject: string;
+  status: NewsletterStatus;
+  updatedAt: string;
+  sentAt: string | null;
+  sentBy: string | null;
+  progress: NewsletterProgress;
+}
+
+export interface NewsletterDetail extends NewsletterSummary {
+  preheader: string;
+  content: string;
+  pauseReason: string | null;
+  startedAt: string | null;
+  coverImage: MediaView | null;
+  failures: { email: string; error: string | null }[];
+  /** How many people would get it now. */
+  subscribers: number;
+  emailReady: boolean;
+  siteUrl: string;
+}
+
+export interface SubscriberRow {
+  id: number;
+  email: string;
+  status: SubscriberStatus;
+  createdAt: string;
+  confirmedAt: string | null;
+  unsubscribedAt: string | null;
+}
+
 export interface MessageLogRow {
   id: number;
   at: string;
   channel: 'sms' | 'email';
-  purpose: 'follow_up' | 'test' | 'password_reset';
+  purpose: 'follow_up' | 'test' | 'password_reset' | 'newsletter';
   recipient: string;
   recipientName: string | null;
   applicationId: number | null;

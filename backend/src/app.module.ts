@@ -15,6 +15,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { BackupModule } from './backup/backup.module.js';
 import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
+import { NewsletterModule } from './newsletter/newsletter.module.js';
 import { BlogModule } from './blog/blog.module.js';
 import { DownloadsModule } from './downloads/downloads.module.js';
 import { GalleryModule } from './gallery/gallery.module.js';
@@ -53,6 +54,7 @@ import { SitemapModule } from './sitemap/sitemap.module.js';
     BackupModule,
     MaintenanceModule,
     MessagingModule,
+    NewsletterModule,
     AccountRecoveryModule,
     SitemapModule,
     AnalyticsModule,

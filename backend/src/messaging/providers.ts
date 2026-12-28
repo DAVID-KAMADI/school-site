@@ -2,7 +2,7 @@
  * The two ways the site sends messages: SMS through Africa's Talking, and email through any SMTP
  * server (Gmail / Google Workspace, Microsoft 365, the hosting company's mail, etc.).
  */
-import { createTransport } from 'nodemailer';
+import { createTransport, type Transporter } from 'nodemailer';
 
 /**
  * A phone number in international form, "+2547XXXXXXXX", or null if it does not look like one.
@@ -43,6 +43,8 @@ export interface SendResult {
   providerStatus: string | null;
   cost: string | null;
   error: string | null;
+  /** The mail server itself is the problem (unreachable, sign-in refused, sending limit), not this recipient. */
+  serverProblem?: boolean;
 }
 
 /** Africa's Talking statuses that mean the message was accepted (Processed, Sent, Queued). */
@@ -128,19 +130,57 @@ export interface EmailSettings {
   replyTo: string;
 }
 
-/** Sends one email. The text is sent as plain text and as simple HTML (paragraphs and links). */
-export async function sendEmail(settings: EmailSettings, to: string, subject: string, text: string): Promise<SendResult> {
-  const transport = createTransport({
-    host: settings.host,
-    port: settings.port,
-    secure: settings.security === 'tls',
-    requireTLS: settings.security === 'starttls',
-    ignoreTLS: settings.security === 'none',
-    auth: settings.username ? { user: settings.username, pass: settings.password } : undefined,
-    connectionTimeout: 15_000,
-    greetingTimeout: 15_000,
-    socketTimeout: 30_000,
-  });
+export interface EmailExtras {
+  /** Sent instead of the simple HTML made from the text. */
+  html?: string;
+  headers?: Record<string, string>;
+}
+
+const transportOptions = (settings: EmailSettings) => ({
+  host: settings.host,
+  port: settings.port,
+  secure: settings.security === 'tls',
+  requireTLS: settings.security === 'starttls',
+  ignoreTLS: settings.security === 'none',
+  auth: settings.username ? { user: settings.username, pass: settings.password } : undefined,
+  connectionTimeout: 15_000,
+  greetingTimeout: 15_000,
+  socketTimeout: 30_000,
+});
+
+/** Sends one email. Without its own HTML, the text is also sent as simple HTML (paragraphs and links). */
+export async function sendEmail(
+  settings: EmailSettings,
+  to: string,
+  subject: string,
+  text: string,
+  extras: EmailExtras = {},
+): Promise<SendResult> {
+  const transport = createTransport(transportOptions(settings));
+  try {
+    return await deliver(transport, settings, to, subject, text, extras);
+  } finally {
+    transport.close();
+  }
+}
+
+/** For many emails in a row: keeps its connections open instead of signing in again for each email. */
+export function openMailer(settings: EmailSettings, connections: number) {
+  const transport = createTransport({ ...transportOptions(settings), pool: true, maxConnections: connections });
+  return {
+    send: (to: string, subject: string, text: string, extras: EmailExtras) => deliver(transport, settings, to, subject, text, extras),
+    close: () => transport.close(),
+  };
+}
+
+async function deliver(
+  transport: Pick<Transporter, 'sendMail'>,
+  settings: EmailSettings,
+  to: string,
+  subject: string,
+  text: string,
+  extras: EmailExtras,
+): Promise<SendResult> {
   try {
     const info = await transport.sendMail({
       from: { name: settings.fromName || settings.fromEmail, address: settings.fromEmail },
@@ -148,22 +188,36 @@ export async function sendEmail(settings: EmailSettings, to: string, subject: st
       to,
       subject,
       text,
-      html: toHtml(text),
+      html: extras.html ?? toHtml(text),
+      headers: extras.headers,
     });
     if (info.rejected?.length) return failure(`The mail server refused ${to}.`);
     return { ok: true, providerMessageId: info.messageId ?? null, providerStatus: info.response?.slice(0, 60) ?? null, cost: null, error: null };
   } catch (err) {
-    return failure(emailError(err as Error & { code?: string; responseCode?: number }));
-  } finally {
-    transport.close();
+    const e = err as MailError;
+    return { ...failure(emailError(e)), serverProblem: isServerProblem(e) };
   }
 }
 
-function emailError(err: Error & { code?: string; responseCode?: number }): string {
+type MailError = Error & { code?: string; responseCode?: number };
+
+/** True when every other email would fail too: no connection, sign-in refused, or the provider's sending limit. */
+export function isServerProblem(err: MailError): boolean {
+  if (['EAUTH', 'ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ETLS'].includes(err.code ?? '')) return true;
+  if (err.responseCode === 421 || err.responseCode === 454) return true;
+  return SENDING_LIMIT.test(err.message);
+}
+
+/** e.g. Gmail: "550-5.4.5 Daily user sending limit exceeded". */
+const SENDING_LIMIT = /\b5\.4\.5\b|sending (limit|quota)|daily .*(limit|quota)|too many (login|messages|emails)|rate limit/i;
+
+function emailError(err: MailError): string {
   if (err.code === 'EAUTH')
     return 'The mail server refused the username or password. For Gmail or Microsoft 365, use an app password.';
   if (err.code === 'ECONNECTION' || err.code === 'ETIMEDOUT' || err.code === 'ESOCKET')
     return `Could not connect to the mail server (${err.message}). Check the server name, port and security setting.`;
+  if (SENDING_LIMIT.test(err.message))
+    return `The email provider’s sending limit has been reached. Wait before sending more (usually until tomorrow). It said: ${err.message.replace(/\s+/g, ' ').slice(0, 200)}`;
   if (err.code === 'EENVELOPE') return `The mail server refused the sender or recipient address (${err.message}).`;
   return err.message.slice(0, 300);
 }

@@ -11,8 +11,8 @@ import { Application } from '../admissions/entities/application.entity.js';
 import { User } from '../identity/entities/user.entity.js';
 
 export type MessageChannel = 'sms' | 'email';
-/** follow_up: to an applicant from Admissions → Follow-ups; test: from SMS & email settings; password_reset: a "forgot your password" link. */
-export type MessagePurpose = 'follow_up' | 'test' | 'password_reset';
+/** follow_up: to an applicant from Admissions → Follow-ups; test: from SMS & email settings; password_reset: a "forgot your password" link; newsletter: a sign-up confirmation or a test copy (newsletters themselves are recorded in newsletter_recipients). */
+export type MessagePurpose = 'follow_up' | 'test' | 'password_reset' | 'newsletter';
 
 /** Every SMS and email the site sends, with what the provider answered. */
 @Entity('message_log')

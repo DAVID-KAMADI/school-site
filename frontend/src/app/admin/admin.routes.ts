@@ -29,6 +29,8 @@ import { AlbumEditor, albumUnsavedChangesGuard } from './gallery/album-editor';
 import { GalleryList } from './gallery/gallery-list';
 import { StaffAdmin } from './staff/staff-admin';
 import { DownloadsAdmin } from './downloads/downloads-admin';
+import { NewsletterEditor, newsletterUnsavedChangesGuard } from './newsletter/newsletter-editor';
+import { NewsletterHome } from './newsletter/newsletter-home';
 import { AdminRoot } from './admin-root';
 import { AnalyticsShell } from './analytics/analytics-shell';
 import { AnalyticsOverview } from './analytics/overview';
@@ -101,6 +103,8 @@ export const adminRoutes: Routes = [
           { path: 'gallery/:id', component: AlbumEditor, canDeactivate: [albumUnsavedChangesGuard], ...only(...CONTENT_PERMISSIONS) },
           { path: 'staff', component: StaffAdmin, ...only(...CONTENT_PERMISSIONS) },
           { path: 'downloads', component: DownloadsAdmin, ...only(...CONTENT_PERMISSIONS) },
+          { path: 'newsletters', component: NewsletterHome, ...only('newsletters.edit') },
+          { path: 'newsletters/:id', component: NewsletterEditor, canDeactivate: [newsletterUnsavedChangesGuard], ...only('newsletters.edit') },
           { path: 'applications', component: ApplicationsList, ...only('applications.view') },
           { path: 'applications/:id', component: ApplicationDetail, ...only('applications.view') },
           { path: 'applicants', component: ApplicantsList, ...only('applicants.manage') },

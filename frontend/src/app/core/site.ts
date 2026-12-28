@@ -8,7 +8,7 @@ const MAIN_LANGUAGE = 'en';
 /** Cookie that remembers the visitor's language for pages without a language in their address (e.g. /apply). */
 const LANGUAGE_COOKIE = 'site_lang';
 /** Addresses served by the application itself rather than the CMS: never given a language prefix. */
-const APP_ROUTES = /^\/(admin|api|media|apply|preview|portal|login|assets|timetable|blog|gallery|staff|downloads)(\/|$|[?#])/;
+const APP_ROUTES = /^\/(admin|api|media|apply|preview|portal|login|assets|timetable|blog|gallery|staff|downloads|newsletter\/(?:confirm|unsubscribe))(\/|$|[?#])/;
 
 /**
  * Site-wide content edited in the admin: settings, interface text and menus, in the visitor's language.

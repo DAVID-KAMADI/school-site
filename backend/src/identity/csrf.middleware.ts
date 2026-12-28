@@ -13,8 +13,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * The website's analytics tracker posts here, also on a visitor's very first page (before any security
  * cookie exists) and while the page is closing. The endpoint acts for nobody, changes nothing anyone owns,
  * and only accepts validated, rate-limited analytics data, so the CSRF check would protect nothing.
+ *
+ * Newsletter one-click: Gmail and other mail programs post here when someone presses their "Unsubscribe"
+ * button. They have no cookies; the random token in the address is what allows it.
  */
-const CSRF_EXEMPT = new Set(['/api/v1/public/analytics/collect']);
+const CSRF_EXEMPT = new Set(['/api/v1/public/analytics/collect', '/api/v1/public/newsletter/one-click']);
 
 /**
  * Double-submit CSRF protection, matching Angular's built-in HttpClient XSRF support:

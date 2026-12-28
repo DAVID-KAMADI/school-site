@@ -9,6 +9,7 @@ import { MessageLog, type MessageChannel, type MessagePurpose } from './message-
 import {
   type EmailSettings,
   normalisePhone,
+  openMailer,
   sendEmail,
   sendSms,
   type SendResult,
@@ -47,6 +48,14 @@ export interface SendMeta {
   applicationId?: number | null;
   /** What to keep in the message log instead of the text sent (e.g. with a reset link removed). */
   loggedText?: string;
+  /** Email only: sent instead of the simple HTML made from the text. */
+  html?: string;
+}
+
+/** Sends many emails over the same connections. Not in the message log: the caller keeps its own record. */
+export interface BulkMailer {
+  send(to: string, subject: string, text: string, html: string, headers: Record<string, string>): Promise<SendResult>;
+  close(): void;
 }
 
 /** SMS and email: the provider settings, sending, and the message log. */
@@ -186,13 +195,22 @@ export class MessagingService {
     const settings = await this.emailSettings();
     let result: SendResult;
     if (!emailReady(settings)) result = fail('Email is not set up yet: add the mail server details under SMS & email.');
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) result = fail(`"${to}" is not an email address.`);
-    // Test/sample accounts (e.g. load-test data): never hand these to the real mail server.
-    else if (/@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:invalid|test|example|localhost))$/i.test(to))
-      result = fail(`Not sent: "${to}" is a test address that cannot receive email.`);
-    else result = await sendEmail(settings, to, subject, text);
+    else result = refuseAddress(to) ?? (await sendEmail(settings, to, subject, text, { html: meta.html }));
     await this.record('email', to, subject, meta.loggedText ?? text, result, meta);
     return { ...result, recipient: to };
+  }
+
+  async emailIsReady(): Promise<boolean> {
+    return emailReady(await this.emailSettings());
+  }
+
+  /** For newsletters. Check emailIsReady() first, and close it when done. */
+  async bulkMailer(connections: number): Promise<BulkMailer> {
+    const mailer = openMailer(await this.emailSettings(), connections);
+    return {
+      send: async (to, subject, text, html, headers) => refuseAddress(to) ?? (await mailer.send(to, subject, text, { html, headers })),
+      close: () => mailer.close(),
+    };
   }
 
   private async record(
@@ -249,3 +267,12 @@ export class MessagingService {
 const smsReady = (s: SmsSettings) => !!(s.username && s.apiKey);
 const emailReady = (e: EmailSettings) => !!(e.host && e.fromEmail);
 const fail = (error: string): SendResult => ({ ok: false, providerMessageId: null, providerStatus: null, cost: null, error });
+
+/** Why an address cannot be emailed, or null when it can. */
+function refuseAddress(to: string): SendResult | null {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return fail(`"${to}" is not an email address.`);
+  // Test/sample accounts (e.g. load-test data): never hand these to the real mail server.
+  if (/@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:invalid|test|example|localhost))$/i.test(to))
+    return fail(`Not sent: "${to}" is a test address that cannot receive email.`);
+  return null;
+}

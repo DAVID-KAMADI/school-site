@@ -45,6 +45,9 @@ export const routes: Routes = [
       { path: 'apply/reset-password', loadComponent: () => import('./public/apply/reset-password').then((m) => m.ResetPasswordPage) },
       { path: 'apply/application', loadComponent: () => import('./public/apply/applicant-portal').then((m) => m.ApplicantPortal) },
       { path: 'apply/profile', loadComponent: () => import('./public/apply/applicant-profile').then((m) => m.ApplicantProfile) },
+      // The links in newsletter emails.
+      { path: 'newsletter/confirm', data: { mode: 'confirm' }, loadComponent: () => import('./public/newsletter-page').then((m) => m.NewsletterPage) },
+      { path: 'newsletter/unsubscribe', data: { mode: 'unsubscribe' }, loadComponent: () => import('./public/newsletter-page').then((m) => m.NewsletterPage) },
       // Every other address is a CMS page looked up by its path.
       { path: '**', component: CmsPage, resolve: { result: cmsPageResolver }, runGuardsAndResolvers: 'always' },
     ],

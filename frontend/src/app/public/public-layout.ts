@@ -14,6 +14,7 @@ import { MaintenanceStore } from '../core/maintenance';
 import { CookieNotice } from './cookie-notice';
 import { MaintenancePage } from './maintenance-page';
 import { LanguageSwitcher } from './language-switcher';
+import { NewsletterSignup } from './newsletter-signup';
 import { isNotFoundRoute } from './not-found';
 import { isUnavailableRoute } from './server-unavailable';
 import { SplashScreen } from './splash-screen';
@@ -86,7 +87,7 @@ const KIND_LABELS: Record<SitePopup['kind'], string> = {
 /** Public header, banners and footer. Every word, link and image here comes from the admin. */
 @Component({
   selector: 'app-public-layout',
-  imports: [RouterOutlet, RouterLink, CmsLink, MediaImage, LanguageSwitcher, SplashScreen, CdkTrapFocus, CookieNotice, MaintenancePage],
+  imports: [RouterOutlet, RouterLink, CmsLink, MediaImage, LanguageSwitcher, SplashScreen, CdkTrapFocus, CookieNotice, MaintenancePage, NewsletterSignup],
   templateUrl: './public-layout.html',
   styleUrl: './public-layout.scss',
 })
@@ -164,7 +165,8 @@ export class PublicLayout {
       } catch {
         /* storage unavailable */
       }
-      if (!this.showMaintenance()) void this.loadPopups();
+      // Not over the confirm and unsubscribe pages, which someone opens from an email to do one thing.
+      if (!this.showMaintenance() && !/^\/newsletter\//.test(location.pathname)) void this.loadPopups();
       // The page stops scrolling only while the pop-up is actually on screen. A "page not found" hides
       // the pop-up with the rest of the site, so it must not keep the page locked either.
       effect(() => {

@@ -38,6 +38,8 @@ async function bootstrap() {
     immutable: true,
     index: false,
     dotfiles: 'deny',
+    // helmet allows this site only; newsletters show these public pictures inside webmail pages.
+    setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
   });
   app.use(cookieParser());
   app.setGlobalPrefix('api/v1');

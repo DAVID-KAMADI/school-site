@@ -35,6 +35,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
       { label: 'Gallery', path: '/admin/gallery', permission: CONTENT_PERMISSIONS, icon: 'image' },
       { label: 'Staff hierarchy', path: '/admin/staff', permission: CONTENT_PERMISSIONS, icon: 'sitemap' },
       { label: 'Downloads', path: '/admin/downloads', permission: CONTENT_PERMISSIONS, icon: 'download' },
+      { label: 'Newsletter', path: '/admin/newsletters', permission: 'newsletters.edit', icon: 'mail' },
       { label: 'Media library', path: '/admin/media', permission: [...CONTENT_PERMISSIONS, 'media.upload', 'media.edit', 'media.delete'], icon: 'media' },
       { label: 'Menus', path: '/admin/menus', permission: 'menus.edit', icon: 'menu' },
     ],
