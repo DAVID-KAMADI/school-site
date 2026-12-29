@@ -9,6 +9,7 @@ import { MessageLog, type MessageChannel, type MessagePurpose } from './message-
 import {
   type EmailSettings,
   normalisePhone,
+  type InlineImage,
   openMailer,
   sendEmail,
   sendSms,
@@ -50,11 +51,12 @@ export interface SendMeta {
   loggedText?: string;
   /** Email only: sent instead of the simple HTML made from the text. */
   html?: string;
+  images?: InlineImage[];
 }
 
 /** Sends many emails over the same connections. Not in the message log: the caller keeps its own record. */
 export interface BulkMailer {
-  send(to: string, subject: string, text: string, html: string, headers: Record<string, string>): Promise<SendResult>;
+  send(to: string, subject: string, text: string, html: string, headers: Record<string, string>, images?: InlineImage[]): Promise<SendResult>;
   close(): void;
 }
 
@@ -195,7 +197,7 @@ export class MessagingService {
     const settings = await this.emailSettings();
     let result: SendResult;
     if (!emailReady(settings)) result = fail('Email is not set up yet: add the mail server details under SMS & email.');
-    else result = refuseAddress(to) ?? (await sendEmail(settings, to, subject, text, { html: meta.html }));
+    else result = refuseAddress(to) ?? (await sendEmail(settings, to, subject, text, { html: meta.html, images: meta.images }));
     await this.record('email', to, subject, meta.loggedText ?? text, result, meta);
     return { ...result, recipient: to };
   }
@@ -208,7 +210,7 @@ export class MessagingService {
   async bulkMailer(connections: number): Promise<BulkMailer> {
     const mailer = openMailer(await this.emailSettings(), connections);
     return {
-      send: async (to, subject, text, html, headers) => refuseAddress(to) ?? (await mailer.send(to, subject, text, { html, headers })),
+      send: async (to, subject, text, html, headers, images) => refuseAddress(to) ?? (await mailer.send(to, subject, text, { html, headers, images })),
       close: () => mailer.close(),
     };
   }

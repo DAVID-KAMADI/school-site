@@ -130,7 +130,16 @@ export interface EmailSettings {
   replyTo: string;
 }
 
+/** A picture carried inside the email. Its HTML shows it with <img src="cid:…">. */
+export interface InlineImage {
+  cid: string;
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
 export interface EmailExtras {
+  images?: InlineImage[];
   /** Sent instead of the simple HTML made from the text. */
   html?: string;
   headers?: Record<string, string>;
@@ -190,6 +199,7 @@ async function deliver(
       text,
       html: extras.html ?? toHtml(text),
       headers: extras.headers,
+      attachments: extras.images?.map((i) => ({ ...i, contentDisposition: 'inline' as const })),
     });
     if (info.rejected?.length) return failure(`The mail server refused ${to}.`);
     return { ok: true, providerMessageId: info.messageId ?? null, providerStatus: info.response?.slice(0, 60) ?? null, cost: null, error: null };

@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import sharp from 'sharp';
 import { DataSource, In, IsNull, LessThan, LessThanOrEqual, type Repository } from 'typeorm';
 import { BlogPost, BlogPostStatus } from '../blog/entities/blog-post.entity.js';
 import { htmlToText, sanitizeRichText } from '../cms/blocks/rich-text.js';
@@ -9,6 +12,7 @@ import { Media } from '../cms/entities/media.entity.js';
 import { SiteSetting } from '../cms/entities/site-setting.entity.js';
 import { MediaService, type MediaView } from '../cms/media/media.service.js';
 import { type BulkMailer, MessagingService } from '../messaging/messaging.service.js';
+import type { InlineImage } from '../messaging/providers.js';
 import {
   type EmailBrand,
   escapeHtml,
@@ -190,12 +194,13 @@ export class NewslettersService {
   async sendTest(id: number, to: string, userId: number) {
     const n = await this.find(id);
     this.mustHaveContent(n);
-    const { html, text } = await this.compose(n);
+    const { html, text, images } = await this.compose(n, true);
     const link = `${siteOrigin()}/newsletter/unsubscribe`;
     return this.messaging.email(to.trim(), `[Test] ${n.subject}`, text.replaceAll(UNSUBSCRIBE_PLACEHOLDER, link), {
       purpose: 'newsletter',
       sentById: userId,
       html: html.replaceAll(UNSUBSCRIBE_PLACEHOLDER, link),
+      images,
       loggedText: `Test copy of the newsletter "${n.subject}".`,
     });
   }
@@ -271,7 +276,7 @@ export class NewslettersService {
         await this.stop(id, 'Email is not set up: add the mail server details under SMS & email, then resume.');
         return;
       }
-      const email = await this.compose(n);
+      const email = await this.compose(n, true);
       mailer = await this.messaging.bulkMailer(PARALLEL);
       const m = mailer;
       await Promise.all(Array.from({ length: PARALLEL }, () => this.worker(id, n.subject, email, m)));
@@ -284,7 +289,7 @@ export class NewslettersService {
     }
   }
 
-  private async worker(id: number, subject: string, email: { html: string; text: string }, mailer: BulkMailer) {
+  private async worker(id: number, subject: string, email: { html: string; text: string; images: InlineImage[] }, mailer: BulkMailer) {
     // Checked before every email, so Pause works at once.
     while (await this.newsletters.existsBy({ id, status: 'sending' })) {
       const next = await this.recipients.findOne({
@@ -312,6 +317,7 @@ export class NewslettersService {
           'List-Unsubscribe': `<${siteOrigin()}/api/v1/public/newsletter/one-click?t=${person.token}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
         },
+        email.images,
       );
       if (r.serverProblem) {
         // Nothing wrong with this address: keep it waiting and stop, instead of failing everyone after it.
@@ -378,7 +384,22 @@ export class NewslettersService {
     });
   }
 
-  private async compose(n: Newsletter) {
+  /**
+   * The picture for inside the email. Linked pictures stay blank when the website cannot be reached from the
+   * internet (a computer used for testing), and in mail programs that block pictures from websites.
+   */
+  private async embeddedCover(m: Media): Promise<InlineImage | null> {
+    try {
+      const file = await readFile(resolve(this.mediaService.storage.publicRoot, m.storageKey));
+      return await coverForEmail(file, m.mimeType);
+    } catch (err) {
+      this.logger.warn(`Newsletter picture ${m.id} is linked instead of embedded: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  /** `embed`: for a real email. The preview in the admin links to the picture instead. */
+  private async compose(n: Newsletter, embed = false) {
     const siteUrl = siteOrigin();
     const rows = await this.settings.findBy({ key: In(['institution.name', 'contact.address', 'theme.colors']) });
     const value = (key: string) => rows.find((r) => r.key === key)?.value;
@@ -390,14 +411,15 @@ export class NewslettersService {
       colors: { ...DEFAULT_COLORS, ...((value('theme.colors') as Partial<EmailBrand['colors']> | null) ?? {}) },
     };
     const image = n.coverImage ? this.mediaService.view(n.coverImage) : null;
+    const embedded = embed && n.coverImage ? await this.embeddedCover(n.coverImage) : null;
     const content: NewsletterContent = {
       id: n.id,
       subject: n.subject,
       preheader: n.preheader,
       content: n.content,
-      cover: image ? { url: siteUrl + coverUrl(image), alt: image.altText ?? '' } : null,
+      cover: image ? { url: embedded ? `cid:${embedded.cid}` : siteUrl + coverUrl(image), alt: image.altText ?? '' } : null,
     };
-    return { html: newsletterHtml(content, brand), text: newsletterText(content, brand) };
+    return { html: newsletterHtml(content, brand), text: newsletterText(content, brand), images: embedded ? [embedded] : [] };
   }
 
   /** So the media library warns before someone deletes a picture a newsletter uses. */
@@ -408,6 +430,19 @@ export class NewslettersService {
         this.mediaUsage.create({ media: { id: mediaId }, entityType: 'newsletter', entityId: String(id), fieldPath: 'coverImage' }),
       );
   }
+}
+
+/** 1200px wide (sharp on phones at the email's 600px) as JPEG, which every mail program shows. Small GIFs keep moving. */
+export async function coverForEmail(file: Buffer, mimeType: string): Promise<InlineImage> {
+  const cid = 'cover@newsletter';
+  if (mimeType === 'image/gif' && file.length <= MAX_COVER_BYTES) return { cid, filename: 'cover.gif', contentType: mimeType, content: file };
+  const content = await sharp(file)
+    .rotate()
+    .resize({ width: 1200, withoutEnlargement: true })
+    .flatten({ background: '#ffffff' })
+    .jpeg({ quality: 78, mozjpeg: true })
+    .toBuffer();
+  return { cid, filename: 'cover.jpg', contentType: 'image/jpeg', content };
 }
 
 /** The original when it is small and every mail program can show it, else the version closest to 1200px wide. */

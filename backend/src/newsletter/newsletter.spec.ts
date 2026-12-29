@@ -1,7 +1,8 @@
 import type { MediaView } from '../cms/media/media.service.js';
 import { isServerProblem } from '../messaging/providers.js';
 import { type EmailBrand, emailLink, newsletterHtml, newsletterText, UNSUBSCRIBE_PLACEHOLDER } from './newsletter-email.js';
-import { coverUrl } from './newsletters.service.js';
+import sharp from 'sharp';
+import { coverForEmail, coverUrl } from './newsletters.service.js';
 
 const SITE = 'https://www.school.ac.ke';
 const brand: EmailBrand = {
@@ -52,6 +53,15 @@ describe('newsletter email', () => {
     const image = { url: '/media/o.jpg', mimeType: 'image/jpeg', sizeBytes: 200_000, srcset: [{ url: '/media/s.webp', width: 480 }, { url: '/media/m.webp', width: 1024 }] } as MediaView;
     expect(coverUrl(image)).toBe('/media/o.jpg');
     expect(coverUrl({ ...image, sizeBytes: 5_000_000 })).toBe('/media/m.webp');
+  });
+});
+
+describe('newsletter picture', () => {
+  it('goes into the email as a JPEG no wider than 1200px', async () => {
+    const png = await sharp({ create: { width: 2000, height: 1000, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const cover = await coverForEmail(png, 'image/png');
+    const meta = await sharp(cover.content).metadata();
+    expect([cover.contentType, meta.format, meta.width, meta.height]).toEqual(['image/jpeg', 'jpeg', 1200, 600]);
   });
 });
 
